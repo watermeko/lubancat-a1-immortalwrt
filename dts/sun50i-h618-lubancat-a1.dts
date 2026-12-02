@@ -95,15 +95,17 @@
 
 /*
  * Gigabit Ethernet, EMAC0.
- * The PHY reports ID 0x937c4032, which is not in mainline motorcomm.c, so it
- * binds to the Generic PHY driver: link works, RGMII delay tuning does not.
- * Delays are therefore applied on our side (tx-delay-ps + rgmii-rxid).
+ * The PHY on this board answers at MDIO address 0 but reports a PHY ID
+ * (0x937c4032) that is not in mainline motorcomm.c, so it binds to the
+ * Generic PHY driver: link works, RGMII delay tuning does not. Delays are
+ * therefore applied on our side (tx-delay-ps + rgmii-rxid).
  */
 &emac0 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&ext_rgmii_pins>;
-	phy-mode = "rgmii-rxid";
-	allwinner,tx-delay-ps = <700>;
+	phy-mode = "rgmii";
+	allwinner,tx-delay-ps = <300>;
+	allwinner,rx-delay-ps = <900>;
 	phy-supply = <&reg_dldo1>;
 	phy-handle = <&ext_rgmii_phy>;
 	status = "okay";
@@ -133,6 +135,7 @@
 		vin3-supply = <&reg_vcc5v>;
 
 		regulators {
+			/* aldo1: VQMMC / HDMI analog / VCC-PLL — must stay on */
 			reg_aldo1: aldo1 {
 				regulator-always-on;
 				regulator-min-microvolt = <1800000>;
@@ -140,6 +143,7 @@
 				regulator-name = "vcc1v8";
 			};
 
+			/* dldo1: VMMC + most PIO bank IO — 3.3 V, must stay on */
 			reg_dldo1: dldo1 {
 				regulator-always-on;
 				regulator-min-microvolt = <3300000>;
@@ -147,6 +151,7 @@
 				regulator-name = "vcc3v3";
 			};
 
+			/* dcdc1: GPU / system */
 			reg_dcdc1: dcdc1 {
 				regulator-always-on;
 				regulator-min-microvolt = <810000>;
@@ -154,6 +159,7 @@
 				regulator-name = "vdd-gpu-sys";
 			};
 
+			/* dcdc2: CPU VDD (DVFS) */
 			reg_dcdc2: dcdc2 {
 				regulator-always-on;
 				regulator-ramp-delay = <200>;
@@ -162,6 +168,7 @@
 				regulator-name = "vdd-cpu";
 			};
 
+			/* dcdc3: DRAM 1.1 V */
 			reg_dcdc3: dcdc3 {
 				regulator-always-on;
 				regulator-min-microvolt = <1100000>;
