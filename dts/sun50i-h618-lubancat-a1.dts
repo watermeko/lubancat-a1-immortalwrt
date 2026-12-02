@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * EmbedFire LubanCat A1 — Allwinner H618, 2 GiB LPDDR4, TF-card boot
+ *
+ * Written for mainline/OpenWrt kernel 6.12 (sun50i-h616.dtsi).
+ * NOTE: 6.12 has NO gpu / de / tcon / hdmi nodes in sun50i-h616.dtsi —
+ * those were added later (6.13+). Do not reference them here.
+ *
+ * Board facts used below come from the vendor DTB of this board family:
+ *   - SD card (mmc0): PF0-PF5 data, card-detect on PH4, active-low
+ *   - eMMC (mmc2): unpopulated on A1
+ *   - WiFi SDIO (mmc1): not populated on this variant
+ *   - Ethernet: EMAC0, RGMII on PI0-PI5 + PI7-PI16, PHY at MDIO addr 0
+ *   - Console: UART0 on PH0/PH1
+ *   - PMIC: AXP313a (= AXP1530) on r_i2c addr 0x36
+ *   - Status LED: PF6 active-high
+ * Anything not listed is deliberately left disabled so the first serial
+ * log stays readable and we do not claim pins we cannot verify.
+ */
+
+/dts-v1/;
+
+#include "sun50i-h616.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+
+/ {
+	model = "EmbedFire LubanCat A1";
+	compatible = "embedfire,lubancat-a1", "allwinner,sun50i-h618";
+
+	aliases {
+		ethernet0 = &emac0;
+		serial0 = &uart0;
+		mmc0 = &mmc0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	reg_vcc5v: regulator-vcc5v {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc-5v";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		regulator-always-on;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led-sys {
+			label = "lubancat:green:sys";
+			gpios = <&pio 5 6 GPIO_ACTIVE_HIGH>;	/* PF6 */
+			linux,default-trigger = "heartbeat";
+		};
+	};
+};
+
+/* CPU VDD = DCDC2 of the AXP313a. Needed for cpufreq voltage scaling. */
+&cpu0 {
+	cpu-supply = <&reg_dcdc2>;
+};
+
+/* Debug console: UART0 on PH0/PH1 -> ttyS0 */
+&uart0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart0_ph_pins>;
+	status = "okay";
+};
+
+/*
+ * SD card = the boot device.
+ * VQMMC is a fixed 1.8 V LDO with no 3.3->1.8 switch, so UHS modes cannot
+ * work: only default/high-speed are declared (as the dtsi already does).
+ */
+&mmc0 {
+	cd-gpios = <&pio 7 4 GPIO_ACTIVE_LOW>;	/* PH4 */
+	disable-wp;
+	bus-width = <4>;
+	vmmc-supply = <&reg_dldo1>;
+	status = "okay";
+};
+
+/* eMMC: nothing soldered on A1 (0 GB). Keep it off. */
+&mmc2 {
+	status = "disabled";
+};
+
+/* WiFi SDIO: not populated on this board variant. Keep it off. */
+&mmc1 {
+	status = "disabled";
+};
+
+/*
+ * Gigabit Ethernet, EMAC0.
+ * The PHY reports ID 0x937c4032, which is not in mainline motorcomm.c, so it
+ * binds to the Generic PHY driver: link works, RGMII delay tuning does not.
+ * Delays are therefore applied on our side (tx-delay-ps + rgmii-rxid).
+ */
+&emac0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&ext_rgmii_pins>;
+	phy-mode = "rgmii-rxid";
+	allwinner,tx-delay-ps = <700>;
+	phy-supply = <&reg_dldo1>;
+	phy-handle = <&ext_rgmii_phy>;
+	status = "okay";
+};
+
+&mdio0 {
+	ext_rgmii_phy: ethernet-phy@0 {
+		compatible = "ethernet-phy-ieee802.3-c22";
+		reg = <0>;
+	};
+};
+
+/*
+ * PMIC: AXP313a at r_i2c / 0x36 (I2C on PL0/PL1).
+ * No interrupt line is declared on purpose: the vendor DTB has none either,
+ * the board is DC-powered only, and regulators work fine via I2C polling.
+ */
+&r_i2c {
+	status = "okay";
+
+	axp313: pmic@36 {
+		compatible = "x-powers,axp313a";
+		reg = <0x36>;
+
+		vin1-supply = <&reg_vcc5v>;
+		vin2-supply = <&reg_vcc5v>;
+		vin3-supply = <&reg_vcc5v>;
+
+		regulators {
+			reg_aldo1: aldo1 {
+				regulator-always-on;
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <1800000>;
+				regulator-name = "vcc1v8";
+			};
+
+			reg_dldo1: dldo1 {
+				regulator-always-on;
+				regulator-min-microvolt = <3300000>;
+				regulator-max-microvolt = <3300000>;
+				regulator-name = "vcc3v3";
+			};
+
+			reg_dcdc1: dcdc1 {
+				regulator-always-on;
+				regulator-min-microvolt = <810000>;
+				regulator-max-microvolt = <990000>;
+				regulator-name = "vdd-gpu-sys";
+			};
+
+			reg_dcdc2: dcdc2 {
+				regulator-always-on;
+				regulator-ramp-delay = <200>;
+				regulator-min-microvolt = <810000>;
+				regulator-max-microvolt = <1100000>;
+				regulator-name = "vdd-cpu";
+			};
+
+			reg_dcdc3: dcdc3 {
+				regulator-always-on;
+				regulator-min-microvolt = <1100000>;
+				regulator-max-microvolt = <1100000>;
+				regulator-name = "vdd-dram";
+			};
+		};
+	};
+};
+
+/* PIO bank IO rails — without these, pinmux application fails. */
+&pio {
+	vcc-pc-supply = <&reg_dldo1>;
+	vcc-pf-supply = <&reg_dldo1>;
+	vcc-pg-supply = <&reg_aldo1>;
+	vcc-ph-supply = <&reg_dldo1>;
+	vcc-pi-supply = <&reg_dldo1>;
+};
