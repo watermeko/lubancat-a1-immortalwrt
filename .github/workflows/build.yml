@@ -1,0 +1,65 @@
+name: build-a1-fit
+
+# 目的：把鲁班猫 A1 的设备树塞进 ImmortalWrt zero3 的启动镜像里，
+# 产出一个可以直奔 TF 卡 FAT 分区、覆盖 uImage 的 FIT 镜像。
+# 不做完整固件编译，几分钟出结果。
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'dts/**'
+      - 'fit/**'
+      - 'scripts/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 安装工具
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            device-tree-compiler u-boot-tools git curl
+          dtc --version
+          mkimage -V
+
+      - name: 编译 DTS 并重新打包 FIT
+        run: |
+          chmod +x scripts/build-a1-fit.sh
+          REPO_DIR="$GITHUB_WORKSPACE" bash scripts/build-a1-fit.sh
+
+      - name: 收集产物
+        run: |
+          mkdir -p out
+          cp lubancat-a1.dtb out/
+          cp uImage-a1 out/
+          cp zero3-original.dtb out/ || true
+          sha256sum out/* | tee out/sha256sums.txt
+
+      - name: 上传 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lubancat-a1-fit
+          path: out/
+          if-no-files-found: error
+
+      - name: 发布 Release（方便直接下载 uImage-a1）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="a1-fit-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" \
+            --title "LubanCat A1 FIT build ${GITHUB_RUN_NUMBER}" \
+            --notes "把 uImage-a1 改名成 uImage，覆盖 TF 卡 FAT 分区里的同名文件即可。设备树：$(sha256sum lubancat-a1.dtb | cut -d' ' -f1)" \
+            out/uImage-a1 out/lubancat-a1.dtb out/sha256sums.txt
