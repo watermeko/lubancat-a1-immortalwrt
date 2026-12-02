@@ -1,17 +1,8 @@
 name: build-a1-fit
 
-# 目的：把鲁班猫 A1 的设备树塞进 ImmortalWrt zero3 的启动镜像里，
-# 产出一个可以直奔 TF 卡 FAT 分区、覆盖 uImage 的 FIT 镜像。
-# 不做完整固件编译，几分钟出结果。
-
 on:
   push:
     branches: [ main ]
-    paths:
-      - 'dts/**'
-      - 'fit/**'
-      - 'scripts/**'
-      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
@@ -25,41 +16,62 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: 安装工具
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            device-tree-compiler u-boot-tools git curl
-          dtc --version
-          mkimage -V
+            device-tree-compiler u-boot-tools git curl gcc
 
       - name: 编译 DTS 并重新打包 FIT
+        id: build
+        continue-on-error: true
         run: |
+          set -o pipefail
           chmod +x scripts/build-a1-fit.sh
-          REPO_DIR="$GITHUB_WORKSPACE" bash scripts/build-a1-fit.sh
+          REPO_DIR="$GITHUB_WORKSPACE" bash scripts/build-a1-fit.sh 2>&1 | tee build.log
+          echo "exit=${PIPESTATUS[0]}"
 
       - name: 收集产物
+        if: always()
         run: |
           mkdir -p out
-          cp lubancat-a1.dtb out/
-          cp uImage-a1 out/
-          cp zero3-original.dtb out/ || true
-          sha256sum out/* | tee out/sha256sums.txt
+          [ -f lubancat-a1.dtb ] && cp lubancat-a1.dtb out/ || true
+          [ -f uImage-a1 ] && cp uImage-a1 out/ || true
+          [ -f zero3-original.dtb ] && cp zero3-original.dtb out/ || true
+          [ -f out/* ] || echo "no artifacts produced"
+          ls -l out build.log 2>/dev/null || true
+
+      - name: 把日志和产物推到 ci-log 分支（失败也推）
+        if: always()
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -B ci-log
+          git add -f build.log out 2>/dev/null || true
+          git commit -m "ci log: run ${GITHUB_RUN_NUMBER} (build result: ${{ steps.build.outcome }})" || true
+          git push -f origin ci-log
 
       - name: 上传 artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lubancat-a1-fit
-          path: out/
-          if-no-files-found: error
+          path: |
+            out/
+            build.log
+          if-no-files-found: warn
 
-      - name: 发布 Release（方便直接下载 uImage-a1）
+      - name: 发布 Release
+        if: steps.build.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="a1-fit-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" \
             --title "LubanCat A1 FIT build ${GITHUB_RUN_NUMBER}" \
-            --notes "把 uImage-a1 改名成 uImage，覆盖 TF 卡 FAT 分区里的同名文件即可。设备树：$(sha256sum lubancat-a1.dtb | cut -d' ' -f1)" \
-            out/uImage-a1 out/lubancat-a1.dtb out/sha256sums.txt
+            --notes "把 uImage-a1 改名成 uImage，覆盖 TF 卡 FAT 分区里的同名文件即可。" \
+            out/uImage-a1 out/lubancat-a1.dtb out/zero3-original.dtb build.log
