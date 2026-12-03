@@ -1,0 +1,32 @@
+#!/bin/sh
+# 鲁班猫 A1 首次开机初始化（uci-defaults，执行后自动删除）
+# 目的：让镜像刷完后直接是旁路由该有的样子，不会回落到 192.168.1.1 和主路由打架
+
+logger -t a1-setup "applying LubanCat A1 defaults"
+
+# ---- 网络：静态地址 + 上游网关 + DNS ----
+uci set network.lan.ipaddr='192.168.1.2'
+uci set network.lan.netmask='255.255.255.0'
+uci set network.lan.gateway='192.168.1.1'
+uci set network.lan.dns='223.5.5.5 119.29.29.29'
+uci set network.lan.proto='static'
+
+# ---- 旁路由不该发 DHCP / RA，交给主路由 ----
+uci set dhcp.lan.ignore='1'
+uci set dhcp.lan.ra='disabled'
+uci set dhcp.lan.dhcpv6='disabled'
+
+# ---- 关掉镜像自带的一堆用不上的服务，减少攻击面 ----
+for s in frpc frps haproxy samba4 ttyd aria2 vlmcsd minidlna wsdd2 avahi-daemon; do
+	[ -x "/etc/init.d/$s" ] && /etc/init.d/$s disable 2>/dev/null
+	[ -x "/etc/init.d/$s" ] && /etc/init.d/$s stop 2>/dev/null
+done
+
+# ---- 主题：不用在线必应壁纸 ----
+uci -q set argon.@global[0].online_wallpaper='none'
+
+uci commit network
+uci commit dhcp
+uci commit argon 2>/dev/null
+
+exit 0
