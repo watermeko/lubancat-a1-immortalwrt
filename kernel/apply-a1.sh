@@ -59,9 +59,12 @@ if marker in text:
 block = "\n".join([
     marker,
     "# CONFIG_DEBUG_INFO_NONE is not set",
-    "CONFIG_DEBUG_INFO=y",
-    "CONFIG_DEBUG_INFO_DWARF5=y",
+    "# CONFIG_DEBUG_INFO_REDUCED is not set",
+    "# CONFIG_DEBUG_INFO_SPLIT is not set",
+    "# CONFIG_DEBUG_INFO_COMPRESSED_ZLIB is not set",
+    "# CONFIG_DEBUG_INFO_COMPRESSED_ZSTD is not set",
     "CONFIG_DEBUG_INFO_COMPRESSED_NONE=y",
+    "CONFIG_DEBUG_INFO=y",
     "CONFIG_DEBUG_INFO_BTF=y",
     "",
 ])
