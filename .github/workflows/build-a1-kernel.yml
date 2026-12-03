@@ -118,6 +118,8 @@ jobs:
           fail=0
           for sym in \
               CONFIG_TARGET_ROOTFS_PARTSIZE=30000 \
+              CONFIG_KERNEL_DEBUG_INFO=y \
+              CONFIG_KERNEL_DEBUG_INFO_BTF=y \
               CONFIG_PACKAGE_kmod-sched-core=y \
               CONFIG_PACKAGE_kmod-sched-bpf=y \
               CONFIG_PACKAGE_kmod-veth=y \
@@ -131,6 +133,13 @@ jobs:
               fail=1
             fi
           done
+          if grep -qx '# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set' .config; then
+            echo "OK   KERNEL_DEBUG_INFO_REDUCED 已关闭"
+          else
+            echo "MISS KERNEL_DEBUG_INFO_REDUCED 没关掉，BTF 会被它挡死"
+            grep -i 'KERNEL_DEBUG_INFO' .config || true
+            fail=1
+          fi
           echo "========================="
           [ "$fail" = 0 ] || { echo "配置缺项，提前退出"; grep -iE 'sched-bpf|veth|nft-queue|tc-full' .config || true; exit 1; }
 
@@ -219,12 +228,23 @@ jobs:
         id: collect
         run: |
           set -e
-          mkdir -p ../out
-          IMG=$(ls bin/targets/sunxi/cortexa53/*sdcard.img.gz | head -1)
+          cd openwrt
+          SRC=bin/targets/sunxi/cortexa53
+          echo "--- 编译输出 ---"
+          ls -l "$SRC"
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          IMG=$(ls "$SRC"/*squashfs-sdcard.img.gz | head -1)
           echo "IMG=$IMG"
-          cp "$IMG" ../out/a1-32g-sdcard.img.gz
-          ls -l ../out/
-          ( cd ../out && sha256sum * > sha256sums.txt && cat sha256sums.txt )
+          echo "--- 镜像未压缩体积 ---"
+          gzip -l "$IMG"
+          cp "$IMG" "$GITHUB_WORKSPACE/out/a1-32g-sdcard.img.gz"
+          cp "$SRC"/*.manifest "$GITHUB_WORKSPACE/out/a1.manifest" 2>/dev/null || true
+          cp "$SRC/config.buildinfo" "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
+          cp "$SRC/sha256sums" "$GITHUB_WORKSPACE/out/openwrt-sha256sums" 2>/dev/null || true
+          cd "$GITHUB_WORKSPACE/out"
+          ls -l
+          sha256sum * > sha256sums.txt
+          cat sha256sums.txt
 
       - name: 把日志推到 ci-log 分支（失败也推，方便排查）
         if: always()

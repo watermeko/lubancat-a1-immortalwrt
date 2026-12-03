@@ -7,6 +7,21 @@
 # 以 32G TF 卡为基准：rootfs 分区 30000 MiB（约 29.3 GiB）
 CONFIG_TARGET_ROOTFS_PARTSIZE=30000
 
+# ---------- 内核 BTF（honk 的 eBPF CO-RE 必需）----------
+# OpenWrt 会把顶层 .config 里的 CONFIG_KERNEL_* 改写成内核 CONFIG_*
+# 并追加到内核 .config 的最后（include/kernel-defaults.mk 里的 awk），
+# 这是唯一能压过 target 模板的通道。
+#
+# 为什么必须显式关 REDUCED：config/Config-kernel.in 里写着
+#     config KERNEL_DEBUG_INFO_BTF
+#         depends on KERNEL_DEBUG_INFO && !KERNEL_DEBUG_INFO_REDUCED
+# 只在 target 的 config-6.12 里开 DEBUG_INFO 是不够的 —— 内核 olddefconfig
+# 仍会算出 DEBUG_INFO_REDUCED=y，把 BTF 直接挡死（run #5 就是这个结果：
+# vmlinux 80MB 有 DWARF，但没有 .BTF 段）。
+CONFIG_KERNEL_DEBUG_INFO=y
+# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set
+CONFIG_KERNEL_DEBUG_INFO_BTF=y
+
 # ---------- honk / dae 需要的内核模块 ----------
 # honk 的 apk 依赖里点名了这些包名，必须在镜像里真实存在，
 # 否则以后 apk add honk@daeuniverse 会因依赖解析失败而拒绝安装。
