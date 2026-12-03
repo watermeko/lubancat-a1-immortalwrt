@@ -1,0 +1,60 @@
+#!/bin/sh
+# A1 上自检：honk / dae 需要的内核能力到底有没有。
+# 刷完自建镜像先跑这一条：   a1-honk-check
+# 退出码 = 失败项数量。
+
+ok=0
+bad=0
+
+chk() {
+	# $1 = 说明, $2 = 要执行的判断
+	if eval "$2" >/dev/null 2>&1; then
+		printf '  [ OK ] %s\n' "$1"
+		ok=$((ok + 1))
+	else
+		printf '  [FAIL] %s\n' "$1"
+		bad=$((bad + 1))
+	fi
+}
+
+echo "=============================================="
+echo " LubanCat A1 · honk 前置条件自检"
+echo " 内核: $(uname -r)   $(uname -m)"
+echo "=============================================="
+
+echo "--- 1. eBPF / BTF ---"
+chk "内核 BTF (/sys/kernel/btf/vmlinux)"        "[ -e /sys/kernel/btf/vmlinux ]"
+chk "bpffs 已挂载 (/sys/fs/bpf)"                "mount | grep -q ' type bpf '"
+chk "BPF syscall 可用"                          "grep -q '__bpf_prog' /proc/kallsyms"
+
+echo "--- 2. TC / 流量控制 ---"
+chk "tc 命令存在"                                "command -v tc"
+chk "NET_SCHED 已编入内核"                       "grep -q tcf_classify /proc/kallsyms"
+chk "clsact qdisc 可用"                          "modprobe sch_clsact 2>/dev/null; [ -d /sys/module/sch_clsact ]"
+chk "cls_bpf 分类器可用"                         "modprobe cls_bpf 2>/dev/null; [ -d /sys/module/cls_bpf ]"
+
+echo "--- 3. 网络元件 ---"
+chk "veth 可用"                                  "modprobe veth 2>/dev/null; [ -d /sys/module/veth ]"
+chk "tun 设备 (/dev/net/tun)"                    "[ -e /dev/net/tun ]"
+
+echo "--- 4. netfilter ---"
+chk "nf_conntrack"                               "modprobe nf_conntrack 2>/dev/null; [ -d /sys/module/nf_conntrack ] || [ -d /sys/module/nf_conntrack_netlink ]"
+chk "nfnetlink_queue（nfqueue）"                  "modprobe nfnetlink_queue 2>/dev/null; [ -d /sys/module/nfnetlink_queue ]"
+chk "nft_queue 表达式"                           "modprobe nft_queue 2>/dev/null; [ -d /sys/module/nft_queue ]"
+
+echo "--- 5. 软件源 ---"
+chk "daeuniverse 源已配置"                        "grep -q daeuniverse /etc/apk/repositories.d/*.list"
+chk "daeuniverse 签名公钥"                        "[ -s /etc/apk/keys/daeuniverse.pem ]"
+chk "honk 可从源里搜到"                           "apk search -x honk 2>/dev/null | grep -q '^honk-'"
+
+echo "=============================================="
+printf ' 通过 %s 项，失败 %s 项\n' "$ok" "$bad"
+if [ "$bad" -eq 0 ]; then
+	echo " 结论：可以安装 honk"
+	echo "   apk add honk@daeuniverse luci-app-honk@daeuniverse"
+else
+	echo " 结论：还差东西，honk 暂不可用"
+fi
+echo "=============================================="
+
+exit "$bad"
