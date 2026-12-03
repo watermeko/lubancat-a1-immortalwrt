@@ -67,18 +67,24 @@ dd if=sd.img of=rootfs.sqfs bs=512 skip=$P2_START count=$SQ_SECTORS status=none
 ls -l rootfs.sqfs
 
 echo "== 4/7 解包 + 注入配置 =="
-rm -rf root
-unsquashfs -d root -no-progress rootfs.sqfs >/dev/null
-mkdir -p root/etc/uci-defaults
-cp -a "$REPO_DIR/rootfs-overlay/." root/
-chmod +x root/etc/uci-defaults/* 2>/dev/null || true
-ls -l root/etc/uci-defaults/
+# 必须 root：squashfs 里有 /dev/console 这类设备节点，普通用户建不了
+sudo rm -rf root
+sudo unsquashfs -d root -no-progress rootfs.sqfs
+sudo mkdir -p root/etc/uci-defaults
+sudo cp -a "$REPO_DIR/rootfs-overlay/." root/
+sudo chmod +x root/etc/uci-defaults/* 2>/dev/null || true
+sudo chown -R 0:0 root
+echo "--- 注入的 uci-defaults ---"
+sudo ls -l root/etc/uci-defaults/
 
 echo "== 5/7 重新打包 squashfs =="
 rm -f new.sqfs
-mksquashfs root new.sqfs -comp xz -b 262144 -noappend -no-progress >/dev/null
+sudo mksquashfs root new.sqfs -comp xz -b 262144 -noappend -all-root -no-progress >/dev/null
 NEW_SZ=$(stat -c%s new.sqfs)
 echo "new squashfs = $NEW_SZ bytes (原 $BYTES_USED)"
+echo "--- 校验新 squashfs ---"
+sudo unsquashfs -s new.sqfs | head -6
+sudo unsquashfs -l new.sqfs | grep -c . || true
 
 echo "== 6/7 写回镜像 =="
 dd if=new.sqfs of=sd.img bs=512 seek=$P2_START conv=notrunc status=none
