@@ -136,31 +136,22 @@ jobs:
 
           cp .config ../config.final
 
-      - name: 内核准备 + 注入 DTS + 校验 BTF 已启用
+      - name: 内核准备 + 把 A1 设备树放进已展开的内核树
         run: |
           set -o pipefail
           cd openwrt
-          make target/linux/prepare -j"$(nproc)" V=s 2>&1 | tail -60
+          make target/linux/prepare -j"$(nproc)" V=s 2>&1 | tail -40
 
           LDIR=$(ls -d build_dir/target-aarch64_cortex-a53_musl/linux-sunxi_cortexa53/linux-6.12.* | head -1)
           echo "LDIR=$LDIR"
           [ -n "$LDIR" ] || { echo "找不到内核源码目录"; ls build_dir/; exit 1; }
 
-          # 双保险：再往已展开的内核树里放一次 DTS
-          cp ../kernel/sun50i-h618-lubancat-a1.dts \
-             "$LDIR/arch/arm64/boot/dts/allwinner/sun50i-h618-orangepi-zero3.dts"
-
-          echo "===== 内核 .config 校验 ====="
-          grep -E '^CONFIG_DEBUG_INFO|^# CONFIG_DEBUG_INFO' "$LDIR/.config" || true
-          grep -qx 'CONFIG_DEBUG_INFO_BTF=y' "$LDIR/.config" || {
-            echo "!!! CONFIG_DEBUG_INFO_BTF 没有生效（多半是 pahole 版本不够）"
-            pahole --version
-            exit 1
-          }
-          for sym in CONFIG_DEBUG_INFO=y CONFIG_NET_SCHED=y CONFIG_NET_CLS_BPF CONFIG_VETH CONFIG_NETFILTER_NETLINK_QUEUE; do
-            grep -qE "^$sym(=y|=m)" "$LDIR/.config" && echo "OK   $sym" || echo "WARN $sym 未开启"
-          done
-          echo "==========================="
+          # 双保险：files/ 覆盖层已放了一份，这里再往已展开的内核树里放一次
+          DST="$LDIR/arch/arm64/boot/dts/allwinner/sun50i-h618-orangepi-zero3.dts"
+          cp ../kernel/sun50i-h618-lubancat-a1.dts "$DST"
+          ls -l "$DST"
+          grep -qi 'lubancat' "$DST" || { echo "!!! 内核树里的 DTS 不是 A1 的"; exit 1; }
+          echo "OK   DTS 已就位"
 
       - name: 只编内核，先确认 BTF 真的进得去
         run: |
@@ -169,6 +160,20 @@ jobs:
           make target/linux/compile -j"$(nproc)" V=s 2>&1 | tail -80
 
           LDIR=$(ls -d build_dir/target-aarch64_cortex-a53_musl/linux-sunxi_cortexa53/linux-6.12.* | head -1)
+
+          echo "===== 内核 .config 校验 ====="
+          ls -l "$LDIR/.config"
+          grep -E '^CONFIG_DEBUG_INFO|^# CONFIG_DEBUG_INFO' "$LDIR/.config" || true
+          grep -qx 'CONFIG_DEBUG_INFO_BTF=y' "$LDIR/.config" || {
+            echo "!!! CONFIG_DEBUG_INFO_BTF 没生效"
+            pahole --version
+            exit 1
+          }
+          for sym in CONFIG_DEBUG_INFO CONFIG_NET_SCHED CONFIG_NET_CLS_BPF CONFIG_NET_ACT_BPF CONFIG_VETH CONFIG_NETFILTER_NETLINK_QUEUE CONFIG_NFT_QUEUE; do
+            grep -qE "^$sym(=y|=m)" "$LDIR/.config" && echo "OK   $sym" || echo "WARN $sym 未开启"
+          done
+          echo "==========================="
+
           VMLINUX="$LDIR/vmlinux"
           ls -l "$VMLINUX"
           echo "===== vmlinux 里找 .BTF ====="
@@ -176,6 +181,7 @@ jobs:
             echo "!!! vmlinux 没有 .BTF 段，honk 跑不了"
             exit 1
           }
+
           echo "===== 设备树是不是我们的 ====="
           DTB="$LDIR/arch/arm64/boot/dts/allwinner/sun50i-h618-orangepi-zero3.dtb"
           ls -l "$DTB"
@@ -183,6 +189,7 @@ jobs:
             echo "!!! 编出来的 DTB 不是 LubanCat A1 的"
             exit 1
           }
+
           echo "===== 内核体积 ====="
           ls -l "$LDIR/arch/arm64/boot/Image"
 
