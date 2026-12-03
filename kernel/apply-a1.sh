@@ -26,6 +26,18 @@ mkdir -p "$(dirname "$DTS_DST")"
 cp "$DTS_SRC" "$DTS_DST"
 echo "==> 设备树已注入: ${DTS_DST#$OW/}"
 
+# files/ 覆盖层是在打补丁之前铺进去的，所以任何往这个 dts 上打补丁的 patch
+# 都会 hunk 失败（实测 sunxi 的 103-...add-LED-configuration-to-Orange-Pi-Ze 就是）。
+# 文件已经被我们整体替换，那些补丁没有意义，直接摘掉。
+PATCHDIR="$OW/target/linux/sunxi/patches-6.12"
+if [ -d "$PATCHDIR" ]; then
+	while IFS= read -r pf; do
+		[ -n "$pf" ] || continue
+		echo "==> 摘除会与 A1 设备树冲突的补丁: $(basename "$pf")"
+		rm -f "$pf"
+	done < <(grep -rl 'sun50i-h618-orangepi-zero3' "$PATCHDIR" 2>/dev/null || true)
+fi
+
 # ---- 2. 内核 BTF ----
 KCONF="$OW/target/linux/sunxi/cortexa53/config-6.12"
 [ -f "$KCONF" ] || { echo "找不到内核配置: $KCONF" >&2; exit 1; }
