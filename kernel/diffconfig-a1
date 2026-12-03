@@ -1,0 +1,38 @@
+# LubanCat A1 固件配置片段
+#
+# 由 CI 在 make defconfig 之后追加到 .config 再跑一次 make defconfig。
+# 只放"和默认值不同"的项；写错的符号会被 defconfig 丢掉，不会导致失败。
+
+# ---------- 目标设备 ----------
+# 以 32G TF 卡为基准：rootfs 分区 30000 MiB（约 29.3 GiB）
+CONFIG_TARGET_ROOTFS_PARTSIZE=30000
+
+# ---------- honk / dae 需要的内核模块 ----------
+# honk 的 apk 依赖里点名了这些包名，必须在镜像里真实存在，
+# 否则以后 apk add honk@daeuniverse 会因依赖解析失败而拒绝安装。
+CONFIG_PACKAGE_kmod-sched-core=y
+CONFIG_PACKAGE_kmod-sched-bpf=y
+CONFIG_PACKAGE_kmod-veth=y
+CONFIG_PACKAGE_kmod-nft-core=y
+CONFIG_PACKAGE_kmod-nft-queue=y
+CONFIG_PACKAGE_kmod-nfnetlink-queue=y
+CONFIG_PACKAGE_kmod-nf-conntrack=y
+
+# ---------- 透明代理基础件（honk 之外，mihomo/sing-box 也用得上） ----------
+CONFIG_PACKAGE_kmod-tun=y
+CONFIG_PACKAGE_kmod-nft-tproxy=y
+CONFIG_PACKAGE_kmod-nft-fullcone=y
+
+# ---------- 用户态工具 ----------
+CONFIG_PACKAGE_tc-full=y
+CONFIG_PACKAGE_ip-full=y
+CONFIG_PACKAGE_nftables=y
+CONFIG_PACKAGE_curl=y
+CONFIG_PACKAGE_ca-bundle=y
+CONFIG_PACKAGE_libstdcpp=y
+CONFIG_PACKAGE_zoneinfo-core=y
+
+# ---------- LuCI ----------
+CONFIG_PACKAGE_luci=y
+CONFIG_PACKAGE_luci-app-firewall=y
+CONFIG_PACKAGE_luci-app-package-manager=y

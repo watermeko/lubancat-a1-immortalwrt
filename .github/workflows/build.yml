@@ -5,8 +5,8 @@ name: build-a1
 #   2) 以 zero3 官方镜像为底，产出以 32G 卡为基准的烧写镜像（p2=30GiB + 预置配置）
 
 on:
-  push:
-    branches: [ main ]
+  # 自动触发已关闭：现在走 .github/workflows/build-a1-kernel.yml 自建内核+镜像。
+  # 这个（换 DTB 重打 FIT 的）流程保留下来，只在需要时手动跑。
   workflow_dispatch:
 
 permissions:
