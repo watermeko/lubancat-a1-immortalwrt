@@ -93,4 +93,4 @@ jobs:
           gh release create "$TAG" \
             --title "LubanCat A1 sdcard image ${GITHUB_RUN_NUMBER}" \
             --notes "烧到 32G TF 卡。首次开机自动得到 30GiB 的 overlay、192.168.1.2 静态地址、已关闭内置多余服务。root 密码需在 LuCI 里自行设置。" \
-            out/
+            out/*
