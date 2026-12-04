@@ -14,8 +14,7 @@
  *   - Console: UART0 on PH0/PH1
  *   - PMIC: AXP313a (= AXP1530) on r_i2c addr 0x36
  *   - Status LED: PF6 active-high
- * Anything not listed is deliberately left disabled so the first serial
- * log stays readable and we do not claim pins we cannot verify.
+ *   - USB VBUS enable: PG14 (regulator-fixed, always-on)
  *
  * IMPORTANT: in the self-built image this file is installed into the kernel
  * tree under the name sun50i-h618-orangepi-zero3.dts. That is intentional:
@@ -51,6 +50,31 @@
 		regulator-name = "vcc-5v";
 		regulator-min-microvolt = <5000000>;
 		regulator-max-microvolt = <5000000>;
+		regulator-always-on;
+	};
+
+	/*
+	 * USB VBUS 使能 —— PG14。
+	 *
+	 * 从野火原厂 DTS（sun50iw9-lubancat-a1.dts，regulator 名 usb0_drvvbus）
+	 * 和实机导出的 board-live.dts 双向确认：这块板子的 USB-A 口不是硬接 5V，
+	 * 而是由 PG14 控制（原厂把同一个 regulator 挂在 ehci/ohci 0..3 的
+	 * drvvbus-supply 上）。
+	 *
+	 * 只打开 ehci/ohci 节点而不拉高 PG14 时，控制器能正常枚举出 8 条总线，
+	 * 但插任何设备都检测不到——实测插 2.5 寸 SSD 硬盘盒毫无反应就是这个原因。
+	 *
+	 * 主线的 sun50i-h616-usb-phy 驱动没有 drvvbus-supply 这个概念，
+	 * 所以这里用 regulator-always-on 让 regulator core 开机直接打开它。
+	 */
+	reg_usb_vbus: regulator-usb-vbus {
+		compatible = "regulator-fixed";
+		regulator-name = "usb-vbus";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		regulator-enable-ramp-delay = <1000>;
+		gpio = <&pio 6 14 GPIO_ACTIVE_HIGH>;	/* PG14 */
+		enable-active-high;
 		regulator-always-on;
 	};
 
@@ -194,3 +218,30 @@
 	vcc-ph-supply = <&reg_dldo1>;
 	vcc-pi-supply = <&reg_dldo1>;
 };
+
+/*
+ * USB —— A1 板上有 3 个 USB2.0 Type-A 口。
+ *
+ * H616 的 USB 控制器在 sun50i-h616.dtsi 里默认全是 disabled，这里全部打开：
+ *   usbphy  : 共用 PHY（必须先开，否则控制器没有 PHY 无法枚举设备）
+ *   ehci/ohci 0..3 : 四组 USB2.0 主机控制器，对应 3 个 Type-A 口 + OTG
+ *
+ * 注意：原来的 DTS 故意没写 USB（"未验证的节点一律不启用"），
+ * 实测插 U 盘时 /dev 下什么都没有、/sys/bus/usb/devices 为空，
+ * 就是这里缺节点导致的，不是 usb-storage 驱动缺失。
+ *
+ * 另外 VBUS 必须由 PG14 拉高（见上面的 reg_usb_vbus），只开控制器
+ * 不供电时设备依然检测不到。
+ */
+&usbphy {
+	status = "okay";
+};
+
+&ehci0 { status = "okay"; };
+&ohci0 { status = "okay"; };
+&ehci1 { status = "okay"; };
+&ohci1 { status = "okay"; };
+&ehci2 { status = "okay"; };
+&ohci2 { status = "okay"; };
+&ehci3 { status = "okay"; };
+&ohci3 { status = "okay"; };
