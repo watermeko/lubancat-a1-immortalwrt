@@ -89,3 +89,22 @@ if [ -d "$OVERLAY" ]; then
 	echo "==> rootfs overlay 已铺入 $OW/files/"
 	find "$OW/files" -type f | sed "s|$OW/||"
 fi
+
+# ---- 4. OpenClash 核心（mihomo）----
+# CI 跑在 GitHub 上，下载比在路由器上快得多。预置进镜像后刷完机
+# OpenClash 直接可用，不用在网页里干等下载。
+# 下载失败不中断构建（OpenClash 支持运行时再下核心）。
+OC_CORE_DIR="$OW/files/etc/openclash/core"
+MIHOMO_VER="${MIHOMO_VER:-v1.19.34}"
+mkdir -p "$OC_CORE_DIR"
+if [ ! -s "$OC_CORE_DIR/clash_meta" ]; then
+	if curl -fsSL --retry 3 --max-time 600 -o /tmp/clash_meta.gz \
+		"https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VER}/mihomo-linux-arm64-${MIHOMO_VER}.gz"; then
+		gunzip -f /tmp/clash_meta.gz
+		mv /tmp/clash_meta "$OC_CORE_DIR/clash_meta"
+		chmod +x "$OC_CORE_DIR/clash_meta"
+		echo "==> OpenClash 核心已预置: mihomo ${MIHOMO_VER} ($(stat -c%s "$OC_CORE_DIR/clash_meta") 字节)"
+	else
+		echo "!!> OpenClash 核心下载失败，跳过（可在 OpenClash 界面里再下载）"
+	fi
+fi

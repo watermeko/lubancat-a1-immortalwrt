@@ -51,3 +51,19 @@ CONFIG_PACKAGE_zoneinfo-core=y
 CONFIG_PACKAGE_luci=y
 CONFIG_PACKAGE_luci-app-firewall=y
 CONFIG_PACKAGE_luci-app-package-manager=y
+
+# ---------- OpenClash / sing-box / passwall 依赖的诊断模块 ----------
+# ImmortalWrt 的 sunxi target 默认不编这三个，apk 源里也没有对应包，
+# 导致 luci-app-openclash、sing-box、luci-app-homeproxy、luci-app-passwall
+# 全部因依赖解析失败装不上（实测内核 kallsyms 里 inet_diag / netlink_diag /
+# nft_socket 的符号数都是 0，连 ss 命令都没有）。
+#
+# kmod 包的 Makefile 自带 KCONFIG 声明，所以这里只点名包名即可，
+# 构建系统会自动把内核里的 CONFIG_INET_DIAG 等设成 =m。
+CONFIG_PACKAGE_kmod-inet-diag=y
+CONFIG_PACKAGE_kmod-netlink-diag=y
+CONFIG_PACKAGE_kmod-nft-socket=y
+
+# ---------- 预装 OpenClash ----------
+# 依赖不满足时 defconfig 会自动丢掉这一行，不会让构建失败。
+CONFIG_PACKAGE_luci-app-openclash=y
