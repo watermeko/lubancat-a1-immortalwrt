@@ -65,5 +65,8 @@ CONFIG_PACKAGE_kmod-netlink-diag=y
 CONFIG_PACKAGE_kmod-nft-socket=y
 
 # ---------- 预装 OpenClash ----------
-# 依赖不满足时 defconfig 会自动丢掉这一行，不会让构建失败。
-CONFIG_PACKAGE_luci-app-openclash=y
+# 不要把 luci-app-openclash 编进镜像：它会拖进 rust 宿主编译器，
+# run #7 就是死在 "package/feeds/packages/rust [host] failed to build"。
+# 三个 kmod 进内核之后，刷完机直接 `apk add luci-app-openclash` 即可，
+# 源里是预编译包，不需要再编 rust/ruby。
+# CONFIG_PACKAGE_luci-app-openclash=y
