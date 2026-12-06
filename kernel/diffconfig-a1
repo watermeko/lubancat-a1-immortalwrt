@@ -70,3 +70,42 @@ CONFIG_PACKAGE_kmod-nft-socket=y
 # 三个 kmod 进内核之后，刷完机直接 `apk add luci-app-openclash` 即可，
 # 源里是预编译包，不需要再编 rust/ruby。
 # CONFIG_PACKAGE_luci-app-openclash=y
+
+# ---------- Docker / 容器网络 ----------
+# dockerd 的 apk 依赖里点名了这批 kmod，而 kmod 必须随内核一起编，
+# 公共包源里根本没有（apk search 全部未找到）。
+# 之前 `apk add dockerd` 直接失败，连带 luci-app-dockerman 也装不上，
+# 所以 LuCI 的「服务」菜单里看不到 Docker。
+#
+# 这批包进来之后收益：
+#   1. apk add dockerd docker containerd runc 能正常装
+#   2. luci-app-dockerman 能装 -> LuCI 服务菜单出现 Docker（带中文界面）
+#   3. Docker bridge 网络 + 端口映射可用，不再只能 --network host
+#
+# kmod 包的 Makefile 自带 KCONFIG 声明，这里只点名包名即可。
+CONFIG_PACKAGE_kmod-ipt-core=y
+CONFIG_PACKAGE_kmod-ipt-nat=y
+CONFIG_PACKAGE_kmod-ipt-nat6=y
+CONFIG_PACKAGE_kmod-ipt-extra=y
+CONFIG_PACKAGE_kmod-ipt-physdev=y
+CONFIG_PACKAGE_kmod-ipt-conntrack=y
+CONFIG_PACKAGE_kmod-ip6tables=y
+CONFIG_PACKAGE_kmod-nft-compat=y
+CONFIG_PACKAGE_kmod-nf-ipvs=y
+# Docker 做 bridge 时需要 br_netfilter 才能让 iptables 看到桥接流量
+CONFIG_PACKAGE_kmod-br-netfilter=y
+# btrfs-progs 依赖它（dockerd 的依赖链里会带出 btrfs-progs），不编会再次装不上
+CONFIG_PACKAGE_kmod-fs-btrfs=y
+
+# ---------- 视频硬解码（cedrus）暂不启用，原因记录在此 ----------
+# 2026-12-06 查证结论：主线拿不到 Emby 硬件转码，所以这次不编。
+#   1. Linux v6.12 的 sun50i-h616.dtsi 里没有任何 ve/vpu/video-engine 节点
+#      （连 Mali GPU 节点都没有），驱动编进去也绑不上设备。
+#   2. ImmortalWrt 的 package/kernel/linux/modules/video.mk 里没有 cedrus 包，
+#      要硬开就得自己写 VE 节点的寄存器/中断/时钟，无文档、风险高。
+#   3. Emby 自带 ffmpeg 5.1 只有有状态的 *_v4l2m2m 封装，
+#      而 Allwinner 主线的 cedrus 是无状态解码器（V4L2 Request API），两者对不上。
+#   4. 更关键：主线内核没有 H618 的 H.264/H.265 硬件编码器驱动
+#      （只有 Allwinner BSP 内核有），而转码必须编码，所以就算解码加速也无意义。
+# 另外注意：Mali-G31 MP2 是 3D GPU，本身不做视频编解码，编解码是独立的 VE/VPU 单元。
+# CONFIG_KERNEL_VIDEO_SUNXI_CEDRUS=y
