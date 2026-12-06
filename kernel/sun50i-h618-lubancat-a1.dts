@@ -13,7 +13,7 @@
  *   - Ethernet: EMAC0, RGMII on PI0-PI5 + PI7-PI16, PHY at MDIO addr 0
  *   - Console: UART0 on PH0/PH1
  *   - PMIC: AXP313a (= AXP1530) on r_i2c addr 0x36
- *   - Status LED: PF6 active-high
+ *   - Status LED: PF6 active-low（实测：brightness=1 是灭，0 才亮）
  *   - USB VBUS enable: PG14 (regulator-fixed, always-on)
  *
  * IMPORTANT: in the self-built image this file is installed into the kernel
@@ -27,6 +27,7 @@
 /dts-v1/;
 
 #include "sun50i-h616.dtsi"
+#include "sun50i-h616-cpu-opp.dtsi"
 
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/interrupt-controller/arm-gic.h>
@@ -83,8 +84,8 @@
 
 		led-sys {
 			label = "lubancat:green:sys";
-			gpios = <&pio 5 6 GPIO_ACTIVE_HIGH>;	/* PF6 */
-			linux,default-trigger = "heartbeat";
+			gpios = <&pio 5 6 GPIO_ACTIVE_LOW>;	/* PF6，实测低电平点亮 */
+			linux,default-trigger = "default-on";
 		};
 	};
 };

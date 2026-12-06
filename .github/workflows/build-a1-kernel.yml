@@ -246,6 +246,85 @@ jobs:
           sha256sum * > sha256sums.txt
           cat sha256sums.txt
 
+      - name: 生成增量更新包（uImage + 内核模块，不用重刷整卡）
+        run: |
+          set -e
+          cd openwrt
+          SRC=bin/targets/sunxi/cortexa53
+          IMG=$(ls "$SRC"/*squashfs-sdcard.img.gz | head -1)
+          OUT="$GITHUB_WORKSPACE/out"
+          WORK=$(mktemp -d)
+          mkdir -p "$OUT/a1-incremental" "$WORK/p1"
+
+          echo "===== 从镜像里抠出 uImage（p1 FAT 在扇区 2048，长 40960 扇区 = 20MB） ====="
+          # 只流式读前 21MB，不把 30GB 镜像解压到磁盘
+          gunzip -c "$IMG" | dd of="$WORK/p1.img" bs=512 skip=2048 count=40960 2>/dev/null
+          ls -l "$WORK/p1.img"
+          sudo mount -o loop,ro "$WORK/p1.img" "$WORK/p1"
+          ls -l "$WORK/p1"
+          cp "$WORK/p1/uImage" "$OUT/a1-incremental/uImage"
+          sudo umount "$WORK/p1"
+
+          echo "===== 收集内核模块 ====="
+          ROOTFS=$(ls -d build_dir/target-*/root-*/ 2>/dev/null | head -1)
+          echo "ROOTFS=$ROOTFS"
+          VER=$(ls "$ROOTFS/lib/modules" 2>/dev/null | head -1)
+          echo "KVER=$VER"
+          ls "$ROOTFS/lib/modules/$VER" | head -20
+          tar -czf "$OUT/a1-incremental/modules.tar.gz" -C "$ROOTFS" "lib/modules/$VER"
+          ls -lh "$OUT/a1-incremental/modules.tar.gz"
+
+          echo "===== 写 apply.sh ====="
+          cat > "$OUT/a1-incremental/apply.sh" <<'EOSCRIPT'
+          #!/bin/sh
+          # 鲁班猫 A1 增量更新：只换内核 + 模块，不动 overlay，不用重刷整卡
+          # 用法：tar -xzf a1-incremental-*.tar.gz && sh a1-incremental/apply.sh
+          set -e
+          HERE=$(cd "$(dirname "$0")" && pwd)
+
+          [ -f "$HERE/uImage" ] || { echo "缺 uImage"; exit 1; }
+          [ -f "$HERE/modules.tar.gz" ] || { echo "缺 modules.tar.gz"; exit 1; }
+
+          echo "==> 1/4 备份当前 uImage"
+          BK="/root/uImage.bak.$(date +%Y%m%d-%H%M%S)"
+          cp /mnt/mmcblk0p1/uImage "$BK"
+          echo "    $BK"
+
+          echo "==> 2/4 安装内核模块到 overlay（覆盖 /rom 里的同名文件）"
+          tar -xzf "$HERE/modules.tar.gz" -C /
+          depmod -a 2>/dev/null || true
+
+          echo "==> 3/4 写入新 uImage"
+          cp "$HERE/uImage" /mnt/mmcblk0p1/uImage.new
+          sync
+          mv /mnt/mmcblk0p1/uImage.new /mnt/mmcblk0p1/uImage
+          sync
+
+          echo "==> 4/4 修正 LED 配置（本版 DTS 把极性改成了 ACTIVE_LOW）"
+          if [ -f /etc/config/system ]; then
+              uci set system.@led[0].trigger='default-on' 2>/dev/null || true
+              uci set system.@led[0].default='1' 2>/dev/null || true
+              uci commit system 2>/dev/null || true
+          fi
+          if [ -x /etc/init.d/led-green-on ]; then
+              /etc/init.d/led-green-on disable 2>/dev/null || true
+              /etc/init.d/led-green-on stop 2>/dev/null || true
+          fi
+
+          echo ""
+          echo "完成。reboot 生效。"
+          echo "起不来的话：把 $BK 复制回 /mnt/mmcblk0p1/uImage 再开机。"
+          EOSCRIPT
+          chmod +x "$OUT/a1-incremental/apply.sh"
+
+          echo "===== 打包 ====="
+          cd "$OUT"
+          tar -czf "a1-incremental-${GITHUB_RUN_NUMBER}.tar.gz" -C "$OUT" a1-incremental
+          rm -rf "$OUT/a1-incremental"
+          ls -lh "$OUT"
+          sha256sum a1-incremental-*.tar.gz > a1-incremental.sha256
+          cat a1-incremental.sha256
+
       - name: 把日志推到 ci-log 分支（失败也推，方便排查）
         if: always()
         continue-on-error: true
